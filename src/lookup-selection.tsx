@@ -1,20 +1,7 @@
-import {
-  Clipboard,
-  getSelectedText,
-  launchCommand,
-  LaunchType,
-  showHUD,
-} from "@raycast/api";
+import { Clipboard, launchCommand, LaunchType, showHUD } from "@raycast/api";
+import { readSelection } from "./lib/selection";
 
 const PREVIEW_LEN = 40;
-
-async function safeSelection(): Promise<string> {
-  try {
-    return (await getSelectedText()).trim();
-  } catch {
-    return "";
-  }
-}
 
 async function safeClipboard(): Promise<string> {
   try {
@@ -29,8 +16,10 @@ function preview(text: string): string {
 }
 
 export default async function LookupSelection() {
-  let text = await safeSelection();
-  let from: "划词" | "⚠ 剪贴板" = "划词";
+  // 顺序：Raycast getSelectedText → 模拟 Ctrl+C（Windows）→ 剪贴板
+  const sel = await readSelection();
+  let text = sel?.text ?? "";
+  let from = sel?.from === "keystroke" ? "划词·复制" : "划词";
   if (!text) {
     text = await safeClipboard();
     from = "⚠ 剪贴板";
@@ -41,9 +30,8 @@ export default async function LookupSelection() {
     return;
   }
 
-  // 显式告诉用户抓到了什么。"⚠ 剪贴板"表示回退到了剪贴板
-  // ——Raycast Windows beta 的 getSelectedText 不稳，看到这个
-  // 标记请确认剪贴板内容是不是想查的；不是的话 Ctrl+C 重试。
+  // 显式告诉用户抓到了什么。"⚠ 剪贴板"表示两种取词方式都失败、
+  // 回退到了剪贴板旧内容——请确认是不是想查的。
   await showHUD(`${from} → ${preview(text)}`);
 
   await launchCommand({
